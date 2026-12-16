@@ -8,10 +8,10 @@
 		<version>4.1.2</version>
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
-	<groupId>com.makersmarketplace</groupId>
-	<artifactId>MakersMarketplace</artifactId>
+	<groupId>edu.sst</groupId>
+	<artifactId>independent-makers-marketplace</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
-	<name/>
+	<name>Independent Makers Marketplace</name>
 	<description/>
 	<url/>
 	<licenses>
