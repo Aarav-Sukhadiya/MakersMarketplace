@@ -1,19 +1,20 @@
 package edu.sst.independentmakersmarketplace.repository;
 
 import edu.sst.independentmakersmarketplace.entity.SellerProfile;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.util.List;
 import java.util.Optional;
 
 @Repository
 public interface SellerProfileRepository extends JpaRepository<SellerProfile, Long> {
 
     // ─── Methods Inherited from JpaRepository ────────────────────
-    // save, findById and findAll(Sort) are reused as they are.
+    // save, findById and findAll(Pageable) are reused as they are.
 
     // ─── Derived Query Method ─────────────────────────────────────
 
@@ -25,7 +26,9 @@ public interface SellerProfileRepository extends JpaRepository<SellerProfile, Lo
     // name is kept with an explicit query. The whole tag must match, ignoring
     // case, and DISTINCT returns each profile once.
 
-    @Query("SELECT DISTINCT s FROM SellerProfile s JOIN s.tags t " +
-            "WHERE LOWER(t) = LOWER(:tag) ORDER BY s.id")
-    List<SellerProfile> findDistinctByTag(@Param("tag") String tag);
+    @Query(value = "SELECT DISTINCT s FROM SellerProfile s JOIN s.tags t " +
+            "WHERE LOWER(t) = LOWER(:tag)",
+            countQuery = "SELECT COUNT(DISTINCT s) FROM SellerProfile s JOIN s.tags t " +
+                    "WHERE LOWER(t) = LOWER(:tag)")
+    Page<SellerProfile> findDistinctByTag(@Param("tag") String tag, Pageable pageable);
 }

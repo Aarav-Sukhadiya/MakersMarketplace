@@ -1,6 +1,6 @@
 package edu.sst.independentmakersmarketplace.mapper;
 
-import edu.sst.independentmakersmarketplace.exception.BadRequestException;
+import edu.sst.independentmakersmarketplace.exception.InvalidRequestException;
 
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -16,7 +16,15 @@ public final class MappingUtils {
 
     private MappingUtils() {}
 
-    /** Trims a value; blank or null becomes null. Used for optional fields. */
+    public static String trim(String value) {
+        return value == null ? null : value.trim();
+    }
+
+    public static List<String> trimAll(List<String> values) {
+        return values == null ? null : values.stream().map(MappingUtils::trim).toList();
+    }
+
+    /** Trims a value; blank or null becomes null. */
     public static String trimToNull(String value) {
         if (value == null) {
             return null;
@@ -35,7 +43,7 @@ public final class MappingUtils {
     public static String requireNotBlank(String value, String field) {
         String trimmed = trimToNull(value);
         if (trimmed == null) {
-            throw new BadRequestException(field + " must not be blank");
+            throw new InvalidRequestException(field + " must not be blank");
         }
         return trimmed;
     }

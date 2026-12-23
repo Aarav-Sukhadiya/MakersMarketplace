@@ -2,17 +2,17 @@ package edu.sst.independentmakersmarketplace.service;
 
 import edu.sst.independentmakersmarketplace.dto.*;
 import edu.sst.independentmakersmarketplace.entity.SellerProfile;
-import edu.sst.independentmakersmarketplace.exception.BadRequestException;
-import edu.sst.independentmakersmarketplace.exception.ConflictException;
-import edu.sst.independentmakersmarketplace.exception.ResourceNotFoundException;
+import edu.sst.independentmakersmarketplace.exception.DuplicateSellerProfileEmailException;
+import edu.sst.independentmakersmarketplace.exception.InvalidRequestException;
+import edu.sst.independentmakersmarketplace.exception.SellerProfileNotFoundException;
 import edu.sst.independentmakersmarketplace.mapper.SellerProfileMapper;
 import edu.sst.independentmakersmarketplace.repository.SellerProfileRepository;
-import org.springframework.data.domain.Sort;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.sql.SQLException;
 import java.time.LocalDateTime;
-import java.util.List;
 
 import static edu.sst.independentmakersmarketplace.mapper.MappingUtils.*;
 
@@ -24,6 +24,8 @@ import static edu.sst.independentmakersmarketplace.mapper.MappingUtils.*;
 @Transactional
 public class SellerProfileService {
 
+    private static final String UNIQUE_VIOLATION = "23505";
+
     private final SellerProfileRepository sellerProfileRepository;
 
     public SellerProfileService(SellerProfileRepository sellerProfileRepository) {
@@ -34,14 +36,12 @@ public class SellerProfileService {
         SellerProfile profile = SellerProfileMapper.toEntity(request);
         ensureEmailAvailable(profile.getEmail(), null);
 
-        return SellerProfileMapper.toResponse(sellerProfileRepository.save(profile));
+        return SellerProfileMapper.toResponse(saveProfile(profile));
     }
 
     @Transactional(readOnly = true)
-    public List<SellerProfileResponse> findAll() {
-        return sellerProfileRepository.findAll(Sort.by("id")).stream()
-                .map(SellerProfileMapper::toResponse)
-                .toList();
+    public SellerProfilePageResponse findAll(int page, int size) {
+        return SellerProfileMapper.toPageResponse(PageQueries.fetch(page, size, sellerProfileRepository::findAll));
     }
 
     @Transactional(readOnly = true)
@@ -59,37 +59,52 @@ public class SellerProfileService {
         SellerProfileMapper.applyReplace(request, profile);
         profile.setUpdatedAt(LocalDateTime.now());
 
-        return SellerProfileMapper.toResponse(sellerProfileRepository.save(profile));
+        return SellerProfileMapper.toResponse(saveProfile(profile));
     }
 
     public SellerProfileResponse patch(Long id, SellerProfilePatchRequest request) {
         SellerProfile profile = findProfile(id);
-        if (request.email() != null) {
-            ensureEmailAvailable(normalizeEmail(requireNotBlank(request.email(), "email")), id);
+        if (request.hasNoChanges()) {
+            return SellerProfileMapper.toResponse(profile);
+        }
+        if (request.getEmail() != null) {
+            ensureEmailAvailable(normalizeEmail(requireNotBlank(request.getEmail(), "email")), id);
         }
 
         SellerProfileMapper.applyPatch(request, profile);
         profile.setUpdatedAt(LocalDateTime.now());
 
-        return SellerProfileMapper.toResponse(sellerProfileRepository.save(profile));
+        return SellerProfileMapper.toResponse(saveProfile(profile));
     }
 
     @Transactional(readOnly = true)
-    public List<SellerProfileResponse> searchByTag(String tag) {
+    public SellerProfilePageResponse searchByTag(String tag, int page, int size) {
         String wanted = trimToNull(tag);
         if (wanted == null) {
-            throw new BadRequestException("tag must not be blank");
+            throw new InvalidRequestException("tag must not be blank");
         }
-        return sellerProfileRepository.findDistinctByTag(wanted).stream()
-                .map(SellerProfileMapper::toResponse)
-                .toList();
+        return SellerProfileMapper.toPageResponse(PageQueries.fetch(page, size,
+                pageable -> sellerProfileRepository.findDistinctByTag(wanted, pageable)));
     }
 
     // ─── Helpers ──────────────────────────────────────────────────
 
     private SellerProfile findProfile(Long id) {
         return sellerProfileRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Seller profile", id));
+                .orElseThrow(() -> new SellerProfileNotFoundException(id));
+    }
+
+    private SellerProfile saveProfile(SellerProfile profile) {
+        String email = profile.getEmail();
+        try {
+            return sellerProfileRepository.saveAndFlush(profile);
+        } catch (DataIntegrityViolationException ex) {
+            if (ex.getMostSpecificCause() instanceof SQLException cause
+                    && UNIQUE_VIOLATION.equals(cause.getSQLState())) {
+                throw new DuplicateSellerProfileEmailException(email, ex);
+            }
+            throw ex;
+        }
     }
 
     /** 409 if another profile already uses this email (ignoring case). currentId is null on create. */
@@ -97,7 +112,7 @@ public class SellerProfileService {
         sellerProfileRepository.findByEmailIgnoreCase(email)
                 .filter(existing -> !existing.getId().equals(currentId))
                 .ifPresent(existing -> {
-                    throw new ConflictException("A seller profile with email " + email + " already exists");
+                    throw new DuplicateSellerProfileEmailException(email);
                 });
     }
 }

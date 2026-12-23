@@ -4,6 +4,8 @@ import edu.sst.independentmakersmarketplace.dto.*;
 import edu.sst.independentmakersmarketplace.entity.Product;
 import edu.sst.independentmakersmarketplace.entity.SellerProfile;
 
+import org.springframework.data.domain.Page;
+
 import static edu.sst.independentmakersmarketplace.mapper.MappingUtils.*;
 
 /**
@@ -32,14 +34,14 @@ public final class ProductMapper {
 
     /** PATCH: null means "leave unchanged". */
     public static void applyPatch(ProductPatchRequest request, Product product) {
-        if (request.name() != null) {
-            product.setName(requireNotBlank(request.name(), "name"));
+        if (request.getName() != null) {
+            product.setName(requireNotBlank(request.getName(), "name"));
         }
-        if (request.description() != null) {
-            product.setDescription(requireNotBlank(request.description(), "description"));
+        if (request.getDescription() != null) {
+            product.setDescription(requireNotBlank(request.getDescription(), "description"));
         }
-        if (request.tags() != null) {
-            product.setTags(normalizeTags(request.tags()));
+        if (request.getTags() != null) {
+            product.setTags(normalizeTags(request.getTags()));
         }
     }
 
@@ -54,6 +56,18 @@ public final class ProductMapper {
                 owner.getShopName(),
                 product.getCreatedAt(),
                 product.getUpdatedAt()
+        );
+    }
+
+    public static ProductPageResponse toPageResponse(Page<Product> page) {
+        return new ProductPageResponse(
+                page.getContent().stream().map(ProductMapper::toResponse).toList(),
+                page.getNumber(),
+                page.getSize(),
+                page.getTotalElements(),
+                page.getTotalPages(),
+                page.isFirst() || page.getTotalPages() == 0,
+                page.getNumber() >= page.getTotalPages() - 1
         );
     }
 }

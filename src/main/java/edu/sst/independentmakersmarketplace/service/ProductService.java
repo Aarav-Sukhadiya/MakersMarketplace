@@ -3,18 +3,16 @@ package edu.sst.independentmakersmarketplace.service;
 import edu.sst.independentmakersmarketplace.dto.*;
 import edu.sst.independentmakersmarketplace.entity.Product;
 import edu.sst.independentmakersmarketplace.entity.SellerProfile;
-import edu.sst.independentmakersmarketplace.exception.BadRequestException;
-import edu.sst.independentmakersmarketplace.exception.ResourceNotFoundException;
+import edu.sst.independentmakersmarketplace.exception.InvalidRequestException;
+import edu.sst.independentmakersmarketplace.exception.ProductNotFoundException;
+import edu.sst.independentmakersmarketplace.exception.SellerProfileNotFoundException;
 import edu.sst.independentmakersmarketplace.mapper.ProductMapper;
 import edu.sst.independentmakersmarketplace.repository.ProductRepository;
 import edu.sst.independentmakersmarketplace.repository.SellerProfileRepository;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.Comparator;
-import java.util.List;
 
 import static edu.sst.independentmakersmarketplace.mapper.MappingUtils.trimToNull;
 
@@ -45,10 +43,8 @@ public class ProductService {
     }
 
     @Transactional(readOnly = true)
-    public List<ProductResponse> findAll() {
-        return productRepository.findAll(Sort.by("id")).stream()
-                .map(ProductMapper::toResponse)
-                .toList();
+    public ProductPageResponse findAll(int page, int size) {
+        return ProductMapper.toPageResponse(PageQueries.fetch(page, size, productRepository::findAll));
     }
 
     @Transactional(readOnly = true)
@@ -69,7 +65,10 @@ public class ProductService {
 
     public ProductResponse patch(Long id, ProductPatchRequest request) {
         Product product = findProduct(id);
-        SellerProfile owner = request.ownerId() == null ? product.getOwner() : findOwner(request.ownerId());
+        if (request.hasNoChanges()) {
+            return ProductMapper.toResponse(product);
+        }
+        SellerProfile owner = request.getOwnerId() == null ? product.getOwner() : findOwner(request.getOwnerId());
 
         ProductMapper.applyPatch(request, product);
         product.setOwner(owner);
@@ -79,37 +78,34 @@ public class ProductService {
     }
 
     @Transactional(readOnly = true)
-    public List<ProductResponse> searchByTag(String tag) {
+    public ProductPageResponse searchByTag(String tag, int page, int size) {
         String wanted = trimToNull(tag);
         if (wanted == null) {
-            throw new BadRequestException("tag must not be blank");
+            throw new InvalidRequestException("tag must not be blank");
         }
-        return productRepository.findDistinctByTag(wanted).stream()
-                .map(ProductMapper::toResponse)
-                .toList();
+        return ProductMapper.toPageResponse(PageQueries.fetch(page, size,
+                pageable -> productRepository.findDistinctByTag(wanted, pageable)));
     }
 
     @Transactional(readOnly = true)
-    public List<ProductResponse> findByOwnerId(Long ownerId) {
-        // An unknown owner is a 404; a known owner without listings is [].
+    public ProductPageResponse findByOwnerId(Long ownerId, int page, int size) {
+        // An unknown owner is a 404; a known owner without listings is an empty page.
         if (!sellerProfileRepository.existsById(ownerId)) {
-            throw new ResourceNotFoundException("Seller profile", ownerId);
+            throw new SellerProfileNotFoundException(ownerId);
         }
-        return productRepository.findByOwner_Id(ownerId).stream()
-                .sorted(Comparator.comparing(Product::getId))
-                .map(ProductMapper::toResponse)
-                .toList();
+        return ProductMapper.toPageResponse(PageQueries.fetch(page, size,
+                pageable -> productRepository.findByOwner_Id(ownerId, pageable)));
     }
 
     // ─── Helpers ──────────────────────────────────────────────────
 
     private Product findProduct(Long id) {
         return productRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Listing", id));
+                .orElseThrow(() -> new ProductNotFoundException(id));
     }
 
     private SellerProfile findOwner(Long ownerId) {
         return sellerProfileRepository.findById(ownerId)
-                .orElseThrow(() -> new ResourceNotFoundException("Seller profile", ownerId));
+                .orElseThrow(() -> new SellerProfileNotFoundException(ownerId));
     }
 }

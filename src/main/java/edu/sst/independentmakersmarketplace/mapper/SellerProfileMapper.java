@@ -3,6 +3,8 @@ package edu.sst.independentmakersmarketplace.mapper;
 import edu.sst.independentmakersmarketplace.dto.*;
 import edu.sst.independentmakersmarketplace.entity.SellerProfile;
 
+import org.springframework.data.domain.Page;
+
 import static edu.sst.independentmakersmarketplace.mapper.MappingUtils.*;
 
 /**
@@ -21,7 +23,7 @@ public final class SellerProfileMapper {
         return profile;
     }
 
-    /** PUT: every editable field is overwritten; description and tags may become empty. */
+    /** PUT: every editable field is overwritten; tags may become empty. */
     public static void applyReplace(SellerProfileReplaceRequest request, SellerProfile profile) {
         profile.setShopName(trimToNull(request.shopName()));
         profile.setEmail(normalizeEmail(request.email()));
@@ -29,19 +31,19 @@ public final class SellerProfileMapper {
         profile.setTags(normalizeTags(request.tags()));
     }
 
-    /** PATCH: null means "leave unchanged"; "" clears description. */
+    /** PATCH: null means "leave unchanged". */
     public static void applyPatch(SellerProfilePatchRequest request, SellerProfile profile) {
-        if (request.shopName() != null) {
-            profile.setShopName(requireNotBlank(request.shopName(), "shopName"));
+        if (request.getShopName() != null) {
+            profile.setShopName(requireNotBlank(request.getShopName(), "shopName"));
         }
-        if (request.email() != null) {
-            profile.setEmail(normalizeEmail(requireNotBlank(request.email(), "email")));
+        if (request.getEmail() != null) {
+            profile.setEmail(normalizeEmail(requireNotBlank(request.getEmail(), "email")));
         }
-        if (request.description() != null) {
-            profile.setDescription(trimToNull(request.description()));
+        if (request.getDescription() != null) {
+            profile.setDescription(requireNotBlank(request.getDescription(), "description"));
         }
-        if (request.tags() != null) {
-            profile.setTags(normalizeTags(request.tags()));
+        if (request.getTags() != null) {
+            profile.setTags(normalizeTags(request.getTags()));
         }
     }
 
@@ -54,6 +56,18 @@ public final class SellerProfileMapper {
                 tagList(profile.getTags()),
                 profile.getCreatedAt(),
                 profile.getUpdatedAt()
+        );
+    }
+
+    public static SellerProfilePageResponse toPageResponse(Page<SellerProfile> page) {
+        return new SellerProfilePageResponse(
+                page.getContent().stream().map(SellerProfileMapper::toResponse).toList(),
+                page.getNumber(),
+                page.getSize(),
+                page.getTotalElements(),
+                page.getTotalPages(),
+                page.isFirst() || page.getTotalPages() == 0,
+                page.getNumber() >= page.getTotalPages() - 1
         );
     }
 }
